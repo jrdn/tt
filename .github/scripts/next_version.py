@@ -26,12 +26,15 @@ import subprocess
 import sys
 
 SKIP_RELEASE_RE = re.compile(r"\[skip release\]", re.IGNORECASE)
-BREAKING_SUBJECT_RE = re.compile(r"^[A-Za-z]+(\([^)]*\))?!:")
 BREAKING_FOOTER_RE = re.compile(r"^BREAKING[ -]CHANGE:", re.MULTILINE)
-SUBJECT_TYPE_RE = re.compile(r"^([A-Za-z]+)(\([^)]*\))?(!)?:")
+SUBJECT_TYPE_RE = re.compile(r"^([A-Za-z]+)(?:\([^)]*\))?")
 OVERRIDE_RE = re.compile(
     r"^Release-Type:\s*(patch|minor|major)\s*$", re.IGNORECASE | re.MULTILINE
 )
+# In 0.x, only breaking markers on shipping change types imply a major;
+# docs/chore markers must not promote a release. BREAKING CHANGE footers remain
+# explicit, and Release-Type can override the inferred level.
+BREAKING_SUBJECT_RE = re.compile(r"^([A-Za-z]+)(?:\([^)]*\))?!:")
 
 # Bumps we act on, weakest first. "major" means a real 1.0-style break: while
 # tt is 0.x that is an explicit decision, not something to infer often.
@@ -79,15 +82,17 @@ def classify(message):
 
     subject, _, body = message.partition("\n")
     subject = subject.strip()
-    if BREAKING_SUBJECT_RE.match(subject) or BREAKING_FOOTER_RE.search(body):
+    match = SUBJECT_TYPE_RE.match(subject)
+    kind = match.group(1).lower() if match else ""
+
+    is_breaking_subject = bool(BREAKING_SUBJECT_RE.match(subject))
+    if BREAKING_FOOTER_RE.search(body) or (is_breaking_subject and kind not in NO_RELEASE_TYPES):
         return "major"
 
-    match = SUBJECT_TYPE_RE.match(subject)
-    if not match:
+    if not match or kind == "merge":
         # No conventional prefix (the tt task-id style, or free-form): treat it
         # as a change worth shipping rather than dropping it.
         return "patch"
-    kind = match.group(1).lower()
     if kind == "feat":
         return "minor"
     if kind in NO_RELEASE_TYPES:
