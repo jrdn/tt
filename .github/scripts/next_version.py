@@ -79,6 +79,10 @@ def classify(message):
 
     subject, _, body = message.partition("\n")
     subject = subject.strip()
+    # Conventional merge subjects (`Merge branch ...`, `Merge pull request ...`)
+    # are not a type, but they must not fall through to legacy untyped patch.
+    if subject.lower().startswith("merge "):
+        return ""
     if BREAKING_SUBJECT_RE.match(subject) or BREAKING_FOOTER_RE.search(body):
         return "major"
 
@@ -88,6 +92,8 @@ def classify(message):
         # as a change worth shipping rather than dropping it.
         return "patch"
     kind = match.group(1).lower()
+    if kind == "merge":
+        return ""
     if kind == "feat":
         return "minor"
     if kind in NO_RELEASE_TYPES:
