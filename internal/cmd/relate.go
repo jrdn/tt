@@ -16,7 +16,7 @@ func newRelateCmd() *cobra.Command {
 
 Each ID can be a plain task ID or a qualified ID (<project>.<task_id> or <project>:<task_id>).
 Cross-database relations are not supported — both tasks must be in the same database.`,
-		Args:  cobra.ExactArgs(3),
+		Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			relType := args[1]
 			switch relType {

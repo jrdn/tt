@@ -15,7 +15,7 @@ func newDoneCmd() *cobra.Command {
 		Long: `Mark one or more tasks as done.
 
 Each ID can be a plain task ID or a qualified ID (<project>.<task_id> or <project>:<task_id>).`,
-		Args:    cobra.MinimumNArgs(1),
+		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			status := task.StatusDone
 			var last *task.Task

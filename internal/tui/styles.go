@@ -3,13 +3,13 @@ package tui
 import "github.com/charmbracelet/lipgloss"
 
 var (
-	colorAmber  = lipgloss.AdaptiveColor{Light: "#7c4a03", Dark: "#ffd27f"}
+	colorAmber   = lipgloss.AdaptiveColor{Light: "#7c4a03", Dark: "#ffd27f"}
 	colorAmberBg = lipgloss.AdaptiveColor{Light: "#fff3cd", Dark: "#3b2a12"}
-	colorBlue   = lipgloss.AdaptiveColor{Light: "#0b5394", Dark: "#9fc5ff"}
+	colorBlue    = lipgloss.AdaptiveColor{Light: "#0b5394", Dark: "#9fc5ff"}
 	colorBlueBg  = lipgloss.AdaptiveColor{Light: "#dbeafe", Dark: "#14263d"}
-	colorGray   = lipgloss.AdaptiveColor{Light: "#495057", Dark: "#b8c0cc"}
+	colorGray    = lipgloss.AdaptiveColor{Light: "#495057", Dark: "#b8c0cc"}
 	colorGrayBg  = lipgloss.AdaptiveColor{Light: "#e9ecef", Dark: "#232830"}
-	colorMuted  = lipgloss.AdaptiveColor{Light: "#868e96", Dark: "#6c757d"}
+	colorMuted   = lipgloss.AdaptiveColor{Light: "#868e96", Dark: "#6c757d"}
 
 	colorP0 = lipgloss.AdaptiveColor{Light: "#dc3545", Dark: "#ff6b6b"}
 	colorP1 = lipgloss.AdaptiveColor{Light: "#fd7e14", Dark: "#ffa94d"}
@@ -36,8 +36,8 @@ var (
 				Background(colorGrayBg).
 				PaddingLeft(1).PaddingRight(1)
 
-	styleSectionReady  = styleSectionOpen
-	styleSectionReview = styleSectionInProgress
+	styleSectionReady   = styleSectionOpen
+	styleSectionReview  = styleSectionInProgress
 	styleSectionBacklog = styleSectionDone
 
 	styleTitle  = lipgloss.NewStyle().Bold(true)
