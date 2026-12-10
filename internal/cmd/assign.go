@@ -29,7 +29,7 @@ Each ID can be a plain task ID or a qualified ID (<project>.<task_id> or <projec
 					return err
 				}
 				if jsonOutput {
-						tasks = append(tasks, t)
+					tasks = append(tasks, t)
 				} else {
 					fmt.Printf("%s assigned to %s\n", t.ID, handle)
 				}

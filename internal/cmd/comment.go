@@ -17,7 +17,7 @@ func newCommentCmd() *cobra.Command {
 		Long: `Add a comment to a task.
 
 The ID can be a plain task ID or a qualified ID (<project>.<task_id> or <project>:<task_id>).`,
-		Args:  cobra.ExactArgs(2),
+		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			qt, err := resolveTask(args[0])
 			if err != nil {
