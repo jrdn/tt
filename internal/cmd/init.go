@@ -15,7 +15,9 @@ import (
 const sectionHeader = "## tt Task Manager"
 const sectionEnd = "<!-- end tt -->"
 
-const injectedContent = `## tt Task Manager
+// injectedLocal is the section written for a repo whose tasks live in a local
+// SQLite database.
+const injectedLocal = `## tt Task Manager
 
 This project uses **tt** for task tracking. Tasks live in a local SQLite database at ` + "`~/.config/tt/<repo>.db`" + `.
 
@@ -27,6 +29,7 @@ tt ls --status=in_progress                  # filter by status
 tt add "title"                              # create a task
 tt add "title" --assignee claude/opus4.7   # assign on create
 tt show <id>                                # full detail: subtasks, relations, comments
+tt claim <id> --as <handle>                 # in_progress, assigned to you (--as, or git config tt.handle)
 tt done <id>                                # mark done
 tt update <id> --status=in_progress         # update any field
 tt update <id> --assignee <handle>          # reassign
@@ -38,6 +41,7 @@ tt relate <id> blocks <id>                  # link tasks (blocks | duplicates | 
 
 - All commands accept ` + "`--json`" + ` for machine-readable output. ` + "`tt show <id> --json`" + ` returns task, subtasks, relations, and comments in one object.
 - IDs are short 4-char base32 hashes. Prefix matching is supported — ` + "`tt show ab`" + ` works if unambiguous.
+- A task in another project takes a qualified ID: ` + "`tt show tt.1hde6nf`" + ` or ` + "`tt:1hde6nf`" + `. The web UI always shows the qualified form.
 - ` + "`--assignee`" + ` accepts free-form handles: ` + "`jrdn`" + `, ` + "`claude/opus4.7`" + `, ` + "`lmstudio/qwen3-coder`" + `.
 - Use ` + "`tt comment`" + ` to log reasoning and progress without overwriting the description. Always pass ` + "`--author`" + ` to identify yourself (e.g. ` + "`--author claude/opus4.7`" + `, ` + "`--author cursor/claude-sonnet`" + `) — default falls back to OS username, which is not meaningful for agents.
 - Priority: 0=critical, 1=high, 2=normal (default), 3=low.
@@ -63,6 +67,70 @@ Before ending a session on an in-progress task, always leave a comment summarizi
 ` + "`tt sync pull`" + ` / ` + "`tt sync push`" + ` are available but should only be run on explicit request — sync is not automatic.
 
 <!-- end tt -->`
+
+// injectedServer is the section written for a repo whose tasks live on a tt
+// server (`.tt.json`, or TT_SERVER and TT_PROJECT). Three things differ from
+// local mode and each one makes the local wording actively wrong: the store is
+// remote, the server stamps authorship from the API key and ignores --author,
+// and `tt sync` is local-only.
+const injectedServer = `## tt Task Manager
+
+This project uses **tt** for task tracking. Tasks live on the tt server configured for this repo (` + "`.tt.json`" + `, or ` + "`TT_SERVER`" + ` and ` + "`TT_PROJECT`" + `). Run ` + "`tt whoami`" + ` to see the server, project and handle you are acting as.
+
+### Key Commands
+
+` + "```" + `bash
+tt ls                                        # list open tasks
+tt ls --status=in_progress                  # filter by status
+tt add "title"                              # create a task
+tt add "title" --assignee claude/opus4.7   # assign on create
+tt show <id>                                # full detail: subtasks, relations, comments
+tt claim <id> --as <handle>                 # in_progress, assigned to you (--as, or git config tt.handle)
+tt done <id>                                # mark done
+tt update <id> --status=in_progress         # update any field
+tt update <id> --assignee <handle>          # reassign
+tt comment <id> "note"                      # append progress note without editing description
+tt relate <id> blocks <id>                  # link tasks (blocks | duplicates | related)
+` + "```" + `
+
+### Notes for Agents
+
+- All commands accept ` + "`--json`" + ` for machine-readable output. ` + "`tt show <id> --json`" + ` returns task, subtasks, relations, and comments in one object.
+- IDs are short 4-char base32 hashes. Prefix matching is supported — ` + "`tt show ab`" + ` works if unambiguous.
+- A task in another project takes a qualified ID: ` + "`tt show tt.1hde6nf`" + ` or ` + "`tt:1hde6nf`" + `. The web UI always shows the qualified form.
+- ` + "`--assignee`" + ` accepts free-form handles: ` + "`jrdn`" + `, ` + "`claude/opus4.7`" + `, ` + "`lmstudio/qwen3-coder`" + `.
+- Use ` + "`tt comment`" + ` to log reasoning and progress without overwriting the description. ` + "`--author`" + ` and ` + "`--created-by`" + ` are accepted but ignored: the server stamps authorship from your API key, so the handle you are recorded as is the one ` + "`tt whoami`" + ` reports.
+- Priority: 0=critical, 1=high, 2=normal (default), 3=low.
+
+### Resumability
+
+Leave a trail so another agent can pick up your work if you crash or are interrupted. When working on a task, comment regularly with:
+
+- What you've done so far
+- What's still left
+- The current branch name
+- Commit hashes for any commits you've made
+- Any gotchas, blockers, or context a fresh agent would need
+
+` + "```" + `bash
+tt c <id> "implemented auth middleware on branch feat/auth (a3f2c1b); still need to wire up the logout route and write tests"
+` + "```" + `
+
+Before ending a session on an in-progress task, always leave a comment summarizing the current state. ` + "`tt show <id>`" + ` is the first thing a resuming agent should run.
+
+### Sync
+
+` + "`tt sync`" + ` only works against a local database and is unavailable while this repo points at a server.
+
+<!-- end tt -->`
+
+// injectedContent returns the section for the repo's mode.
+func injectedContent(serverMode bool) string {
+	if serverMode {
+		return injectedServer
+	}
+	return injectedLocal
+}
 
 // initServerProject resolves what `tt init` writes to .tt.json. Explicit
 // flags win; with neither given, TT_SERVER and TT_PROJECT are used only if
@@ -110,6 +178,16 @@ Commit .tt.json so teammates share the setting; each then runs tt login.`,
 				targets = resolveTargetFiles()
 			}
 
+			// The section must describe the mode tt will actually run in, so
+			// resolve it the way the other commands do: flags and env first,
+			// then an existing .tt.json in this directory or a parent.
+			serverMode := server != ""
+			if !serverMode {
+				if _, ok, err := client.FindProject(); err == nil && ok {
+					serverMode = true
+				}
+			}
+
 			for _, target := range targets {
 				var existing string
 				if data, err := os.ReadFile(target); err == nil {
@@ -118,7 +196,7 @@ Commit .tt.json so teammates share the setting; each then runs tt login.`,
 					return fmt.Errorf("read %s: %w", target, err)
 				}
 
-				result, inserted := injectSection(existing)
+				result, inserted := injectSection(existing, serverMode)
 
 				if err := os.WriteFile(target, []byte(result), 0644); err != nil {
 					return fmt.Errorf("write %s: %w", target, err)
@@ -141,7 +219,7 @@ Commit .tt.json so teammates share the setting; each then runs tt login.`,
 	return cmd
 }
 
-func injectSection(content string) (result string, inserted bool) {
+func injectSection(content string, serverMode bool) (result string, inserted bool) {
 	lines := strings.Split(content, "\n")
 
 	beginIdx := -1
@@ -163,7 +241,7 @@ func injectSection(content string) (result string, inserted bool) {
 		if content != "" {
 			sep += "\n"
 		}
-		return content + sep + injectedContent + "\n", true
+		return content + sep + injectedContent(serverMode) + "\n", true
 	}
 
 	// Replace from header to end marker (or end of file if end marker missing)
@@ -180,7 +258,7 @@ func injectSection(content string) (result string, inserted bool) {
 		sb.WriteString(strings.Join(before, "\n"))
 		sb.WriteByte('\n')
 	}
-	sb.WriteString(injectedContent)
+	sb.WriteString(injectedContent(serverMode))
 	sb.WriteByte('\n')
 	if len(after) > 0 {
 		sb.WriteString(strings.Join(after, "\n"))
