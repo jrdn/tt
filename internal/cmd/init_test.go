@@ -6,7 +6,7 @@ import (
 )
 
 func TestInjectSection_EmptyFile(t *testing.T) {
-	result, inserted := injectSection("")
+	result, inserted := injectSection("", false)
 	if !inserted {
 		t.Fatal("expected inserted=true for empty file")
 	}
@@ -20,7 +20,7 @@ func TestInjectSection_EmptyFile(t *testing.T) {
 
 func TestInjectSection_FileWithNoSection(t *testing.T) {
 	existing := "# My Project\n\nSome notes.\n"
-	result, inserted := injectSection(existing)
+	result, inserted := injectSection(existing, false)
 	if !inserted {
 		t.Fatal("expected inserted=true")
 	}
@@ -33,8 +33,8 @@ func TestInjectSection_FileWithNoSection(t *testing.T) {
 }
 
 func TestInjectSection_FileWithExistingSection(t *testing.T) {
-	existing := "# My Project\n\n" + injectedContent + "\n\n## Other Section\n"
-	result, inserted := injectSection(existing)
+	existing := "# My Project\n\n" + injectedLocal + "\n\n## Other Section\n"
+	result, inserted := injectSection(existing, false)
 	if inserted {
 		t.Fatal("expected inserted=false when section already present")
 	}
@@ -51,8 +51,8 @@ func TestInjectSection_FileWithExistingSection(t *testing.T) {
 
 func TestInjectSection_PreservesContentBefore(t *testing.T) {
 	before := "# Agent Instructions\n\nDo stuff.\n"
-	existing := before + "\n" + injectedContent + "\n"
-	result, inserted := injectSection(existing)
+	existing := before + "\n" + injectedLocal + "\n"
+	result, inserted := injectSection(existing, false)
 	if inserted {
 		t.Fatal("expected inserted=false")
 	}
@@ -63,8 +63,8 @@ func TestInjectSection_PreservesContentBefore(t *testing.T) {
 
 func TestInjectSection_PreservesContentAfter(t *testing.T) {
 	after := "\n## Other Section\n\nMore stuff.\n"
-	existing := injectedContent + "\n" + after
-	result, _ := injectSection(existing)
+	existing := injectedLocal + "\n" + after
+	result, _ := injectSection(existing, false)
 	if !strings.HasSuffix(strings.TrimRight(result, "\n"), strings.TrimRight(after, "\n")) {
 		t.Errorf("content after section not preserved\nresult: %q", result)
 	}
@@ -73,7 +73,7 @@ func TestInjectSection_PreservesContentAfter(t *testing.T) {
 func TestInjectSection_MissingEndMarker(t *testing.T) {
 	// BEGIN present but END missing — should replace to EOF
 	existing := "# Notes\n\n" + sectionHeader + "\n\nSome stale content.\n"
-	result, inserted := injectSection(existing)
+	result, inserted := injectSection(existing, false)
 	if inserted {
 		t.Fatal("expected inserted=false when header found")
 	}
@@ -86,19 +86,72 @@ func TestInjectSection_MissingEndMarker(t *testing.T) {
 }
 
 func TestInjectSection_IdempotentContent(t *testing.T) {
-	first, _ := injectSection("")
-	second, _ := injectSection(first)
+	first, _ := injectSection("", false)
+	second, _ := injectSection(first, false)
 	if first != second {
 		t.Error("second injection should produce identical output")
 	}
 }
 
 func TestInjectedContentUsesValidPriorityRange(t *testing.T) {
-	if !strings.Contains(injectedContent, "0=critical, 1=high, 2=normal (default), 3=low") {
-		t.Fatal("injected guidance missing valid priority range")
+	for name, content := range map[string]string{"local": injectedLocal, "server": injectedServer} {
+		if !strings.Contains(content, "0=critical, 1=high, 2=normal (default), 3=low") {
+			t.Fatalf("%s injected guidance missing valid priority range", name)
+		}
+		if strings.Contains(content, "4=backlog") {
+			t.Fatalf("%s injected guidance advertises unsupported priority 4", name)
+		}
 	}
-	if strings.Contains(injectedContent, "4=backlog") {
-		t.Fatal("injected guidance advertises unsupported priority 4")
+}
+
+// The server ignores a client-supplied author (internal/server/authz.go) and
+// tt sync is local-only, so the local wording must never reach a server repo.
+func TestInjectSection_ServerModeGuidance(t *testing.T) {
+	result, inserted := injectSection("", true)
+	if !inserted {
+		t.Fatal("expected inserted=true for empty file")
+	}
+	if !strings.Contains(result, sectionHeader) || !strings.Contains(result, sectionEnd) {
+		t.Fatal("server section missing header or end marker")
+	}
+	if strings.Contains(result, "local SQLite database") {
+		t.Error("server section claims tasks live in a local SQLite database")
+	}
+	if strings.Contains(result, "Always pass") {
+		t.Error("server section tells agents to pass --author, which the server ignores")
+	}
+	if strings.Contains(result, "tt sync pull") {
+		t.Error("server section advertises tt sync, which is local-only")
+	}
+	for _, want := range []string{"tt whoami", "stamps authorship from your API key", "unavailable while this repo points at a server", "tt claim <id> --as <handle>"} {
+		if !strings.Contains(result, want) {
+			t.Errorf("server section missing %q", want)
+		}
+	}
+}
+
+func TestInjectSection_ServerModeReplacesLocalSection(t *testing.T) {
+	existing := "# My Project\n\n" + injectedLocal + "\n\n## Other Section\n"
+	result, inserted := injectSection(existing, true)
+	if inserted {
+		t.Fatal("expected inserted=false when section already present")
+	}
+	if n := strings.Count(result, sectionHeader); n != 1 {
+		t.Errorf("expected 1 copy of section header, got %d", n)
+	}
+	if strings.Contains(result, "local SQLite database") {
+		t.Error("stale local guidance survived a server-mode re-injection")
+	}
+	if !strings.Contains(result, "## Other Section") {
+		t.Error("content after section not preserved")
+	}
+}
+
+func TestInjectSection_ServerModeIdempotent(t *testing.T) {
+	first, _ := injectSection("", true)
+	second, _ := injectSection(first, true)
+	if first != second {
+		t.Error("second server-mode injection should produce identical output")
 	}
 }
 
