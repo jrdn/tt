@@ -37,6 +37,9 @@ Configuration comes from the environment:
   TT_KEY_DEFAULT_TTL    API key lifetime when none is given (default 8760h)
   TT_KEY_MAX_TTL        longest API key lifetime allowed (default: the default)
   TT_LOGIN_TTL          lifetime of keys issued by tt login (default 2160h)
+  TT_APPLE_APP_ID       iOS app identifier ("<team id>.<bundle id>") to serve
+                        at /.well-known/apple-app-site-association for
+                        universal links; unset leaves that path a 404
 
 Observability: Prometheus metrics are served at /metrics on the same address
 as the API. Logs are JSON on stderr. Traces are pushed over OTLP/HTTP when
@@ -224,6 +227,7 @@ func openServer(ctx context.Context) (*server.Server, error) {
 		BaseURL:            envOr("TT_BASE_URL", "http://localhost:8080"),
 		GitHubClientID:     os.Getenv("TT_GITHUB_CLIENT_ID"),
 		GitHubClientSecret: os.Getenv("TT_GITHUB_CLIENT_SECRET"),
+		AppleAppID:         os.Getenv("TT_APPLE_APP_ID"),
 	}
 	if cfg.DatabaseURL == "" {
 		return nil, fmt.Errorf("TT_DATABASE_URL is required")

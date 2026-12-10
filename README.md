@@ -204,6 +204,14 @@ export TT_ADMINS=your-github-login
 tt server --addr :8080
 ```
 
+Universal links for the iOS app need the app's identifier, so that `https://<server>/?project=<slug>&task=<id>` opens the app instead of the web UI:
+
+```bash
+export TT_APPLE_APP_ID=<team id>.party.j13g.tt   # team id from developer.apple.com
+```
+
+The server then serves `/.well-known/apple-app-site-association` unauthenticated; unset, that path is a 404. Apple's CDN fetches it without credentials, so anything in front of the server (Cloudflare Access, a login proxy) has to let that one path through.
+
 For local development, `mise run server` builds tt and runs it against the Docker Postgres from `mise run pg:up` (started if needed), creating the database and a persistent master key in `~/.tt-master-key` on first run. Put GitHub credentials and other settings in the `[env]` section of `mise.local.toml` (gitignored; see `mise.local.toml.example`).
 
 Create a GitHub OAuth app with the callback URL `$TT_BASE_URL/auth/github/callback`. Migrations run automatically on start. Put TLS in front with a reverse proxy, and don't let it buffer responses from `/api/v1/projects/*/events`, which stream live updates.
