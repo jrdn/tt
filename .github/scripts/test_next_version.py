@@ -84,6 +84,35 @@ class NextVersionTest(unittest.TestCase):
         self.commit("ci: cache the go build")
         self.assertEqual(self.run_script(), "")
 
+    def test_breaking_marker_on_non_release_type_does_not_bump_major(self):
+        self.commit("feat: initial")
+        self.tag("v0.8.0")
+        self.commit("docs!: rewrite readme")
+        self.commit("chore(deps)!: bump dependency")
+        self.assertEqual(self.run_script(), "")
+
+    def test_merge_subject_does_not_ship(self):
+        self.tag_baseline("v0.8.0")
+        self.commit("Merge branch 'feature'")
+        self.commit("Merge pull request #42 from owner/topic")
+        self.assertEqual(self.run_script(), "")
+
+    def test_merge_subject_does_not_hide_real_release(self):
+        self.tag_baseline("v0.8.0")
+        self.commit("Merge branch 'feature'")
+        self.commit("fix: correct parser")
+        self.assertEqual(self.run_script(), "v0.8.1")
+
+    def test_merge_type_subject_does_not_ship(self):
+        self.tag_baseline("v0.8.0")
+        self.commit("merge: sync main into the branch")
+        self.assertEqual(self.run_script(), "")
+
+    def test_release_type_override_still_wins_on_a_merge_subject(self):
+        self.tag_baseline("v0.8.0")
+        self.commit("Merge branch 'feature'\n\nRelease-Type: minor")
+        self.assertEqual(self.run_script(), "v0.9.0")
+
     def test_untagged_subject_still_ships(self):
         # The tt task-id style used before this workflow existed.
         self.tag_baseline("v0.0.7")
