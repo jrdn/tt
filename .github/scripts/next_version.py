@@ -79,15 +79,30 @@ def classify(message):
 
     subject, _, body = message.partition("\n")
     subject = subject.strip()
-    if BREAKING_SUBJECT_RE.match(subject) or BREAKING_FOOTER_RE.search(body):
-        return "major"
+    # Conventional merge subjects (`Merge branch ...`, `Merge pull request ...`)
+    # carry no type and say nothing about the change, so they must not fall
+    # through to the legacy untyped patch.
+    if subject.lower().startswith("merge "):
+        return ""
 
     match = SUBJECT_TYPE_RE.match(subject)
+    kind = match.group(1).lower() if match else ""
+
+    # In 0.x only a breaking marker on a shipping type implies a major; a
+    # `docs!` or `chore(deps)!` marker must not promote a release. An explicit
+    # BREAKING CHANGE footer still does, and Release-Type still overrides.
+    is_breaking_subject = bool(BREAKING_SUBJECT_RE.match(subject))
+    if BREAKING_FOOTER_RE.search(body) or (
+        is_breaking_subject and kind not in NO_RELEASE_TYPES
+    ):
+        return "major"
+
     if not match:
         # No conventional prefix (the tt task-id style, or free-form): treat it
         # as a change worth shipping rather than dropping it.
         return "patch"
-    kind = match.group(1).lower()
+    if kind == "merge":
+        return ""
     if kind == "feat":
         return "minor"
     if kind in NO_RELEASE_TYPES:
