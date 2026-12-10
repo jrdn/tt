@@ -92,11 +92,7 @@ Use this as the entry point for an agent work loop:
 			if len(rels) > 0 {
 				fmt.Println("\nRelations:")
 				for _, r := range rels {
-					if r.FromID == t.ID {
-						fmt.Printf("  %s → %s %s\n", t.ID, r.Type, r.ToID)
-					} else {
-						fmt.Printf("  %s ← %s %s\n", r.FromID, inverseRelation(r.Type), t.ID)
-					}
+					fmt.Println(formatRelation(t.ID, r))
 				}
 			}
 

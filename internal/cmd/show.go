@@ -114,11 +114,7 @@ the prefix names the project; against a local database it names the database.`,
 			if len(rels) > 0 {
 				fmt.Println("\nRelations:")
 				for _, r := range rels {
-					if r.FromID == t.ID {
-						fmt.Printf("  %s → %s %s\n", t.ID, r.Type, r.ToID)
-					} else {
-						fmt.Printf("  %s ← %s %s\n", r.FromID, inverseRelation(r.Type), t.ID)
-					}
+					fmt.Println(formatRelation(t.ID, r))
 				}
 			}
 
@@ -162,4 +158,17 @@ func inverseRelation(relType string) string {
 	default:
 		return relType
 	}
+}
+
+// formatRelation renders one relation from the point of view of selfID, which
+// is the task being shown. The arrow always runs from the relation's source to
+// its target, so an outgoing edge reads "self → blocks other" and an incoming
+// one reads "self ← blocked by other": the label names what the OTHER task does
+// to self, not the other way round. Printing the source first with the inverse
+// label ("other ← blocked by self") states the opposite of the stored edge.
+func formatRelation(selfID string, r task.Relation) string {
+	if r.FromID == selfID {
+		return fmt.Sprintf("  %s → %s %s", selfID, r.Type, r.ToID)
+	}
+	return fmt.Sprintf("  %s ← %s %s", selfID, inverseRelation(r.Type), r.FromID)
 }
