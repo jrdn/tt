@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"database/sql"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -557,9 +558,18 @@ func (s *Server) handleFindExternalRef(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	t, err := st.FindByExternalRef(r.Context(), r.PathValue("source"), r.PathValue("external_id"))
+	source, externalID := r.PathValue("source"), r.PathValue("external_id")
+	t, err := st.FindByExternalRef(r.Context(), source, externalID)
 	if err != nil {
-		writeStoreErr(w, 404, err)
+		// A miss surfaces as the driver's sql.ErrNoRows. Every other route
+		// answers a lookup miss with a message written for a person, so this
+		// one must not hand out "sql: no rows in result set". Anything else
+		// is a real failure and belongs on 500, not 404.
+		if errors.Is(err, sql.ErrNoRows) {
+			writeErr(w, http.StatusNotFound, fmt.Sprintf("no external ref %s/%s", source, externalID))
+			return
+		}
+		writeStoreErr(w, 500, err)
 		return
 	}
 	writeJSON(w, t)
