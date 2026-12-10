@@ -287,7 +287,6 @@ func padRight(s string, n int) string {
 	return s + strings.Repeat(" ", n-w)
 }
 
-
 // rebuildWithTasks replaces the task list and rebuilds rows, preserving collapse state.
 func (m *listModel) rebuildWithTasks(tasks []task.Task) {
 	m.rebuild(tasks)

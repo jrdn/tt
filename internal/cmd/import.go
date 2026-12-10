@@ -278,4 +278,3 @@ func linearStatus(stateType string) task.Status {
 		return task.StatusOpen
 	}
 }
-
