@@ -42,6 +42,10 @@ type Config struct {
 	SessionTTL    time.Duration
 	// LoginTTL is how long keys issued by `tt login` last.
 	LoginTTL time.Duration
+
+	// AppleAppID is the iOS app's application identifier ("<team id>.<bundle
+	// id>") for universal links. Empty leaves the association file unserved.
+	AppleAppID string
 }
 
 // Defaults fills unset lifetimes: 1h JWTs, 1-year keys, 30-day sessions,
@@ -122,6 +126,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /.well-known/jwks.json", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, s.issuer.JWKS())
 	})
+	mux.HandleFunc("GET /.well-known/apple-app-site-association", appleAppSiteAssociation(s.cfg.AppleAppID))
 	mux.HandleFunc("POST /api/v1/token", s.handleToken)
 	mux.HandleFunc("GET /auth/github/login", s.handleGitHubLogin)
 	mux.HandleFunc("GET /auth/github/callback", s.handleGitHubCallback)
@@ -152,6 +157,37 @@ func (s *Server) Handler() http.Handler {
 
 	mux.Handle("/api/v1/", s.authenticate(authed))
 	return mux
+}
+
+// appleAppSiteAssociation serves the Apple App Site Association file that
+// makes https://<server>/?project=<slug>&task=<id> open the iOS app.
+//
+// Apple's CDN fetches the file unauthenticated over https, so the route is
+// public and answers with no redirect. Without an app id there is nothing to
+// associate: 404 says "not configured" rather than serving an association
+// file that claims no app, which is what a half-configured deployment would
+// otherwise ship.
+//
+// The components match the links the web UI writes (taskLinkURL) and what the
+// app's DeepLink.ref parses: root path, both query parameters present.
+func appleAppSiteAssociation(appID string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if appID == "" {
+			writeErr(w, http.StatusNotFound, "apple app site association is not configured")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"applinks": map[string]any{
+				"details": []map[string]any{{
+					"appIDs": []string{appID},
+					"components": []map[string]any{{
+						"/": "/",
+						"?": map[string]string{"project": "*", "task": "*"},
+					}},
+				}},
+			},
+		})
+	}
 }
 
 // authenticate accepts a bearer JWT or a raw tt_ak_ API key. A raw key is
