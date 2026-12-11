@@ -11,8 +11,9 @@ import (
 
 // qualifiedTask represents a task ID resolved to a specific store.
 type qualifiedTask struct {
-	store task.Store
-	id    string
+	store   task.Store
+	id      string
+	project string
 	// opened tracks whether we opened this store ourselves (and need to close it).
 	opened bool
 }
@@ -37,27 +38,32 @@ func splitTaskRef(raw string) (qualifier, id string) {
 func resolveTask(rawID string) (*qualifiedTask, error) {
 	qualifier, taskID := splitTaskRef(rawID)
 	if qualifier == "" {
-		return &qualifiedTask{store: store, id: rawID, opened: false}, nil
+		var proj string
+		if remote != nil {
+			proj = remote.Project
+		}
+		return &qualifiedTask{store: store, id: rawID, project: proj, opened: false}, nil
 	}
 	if remote != nil {
 		if qualifier == remote.Project {
-			return &qualifiedTask{store: store, id: taskID, opened: false}, nil
+			return &qualifiedTask{store: store, id: taskID, project: remote.Project, opened: false}, nil
 		}
 		key, err := client.KeyFor(remote.Server)
 		if err != nil {
 			return nil, fmt.Errorf("project %q: %w", qualifier, err)
 		}
 		return &qualifiedTask{
-			store:  client.NewStore(client.New(remote.Server, key), qualifier),
-			id:     taskID,
-			opened: true,
+			store:   client.NewStore(client.New(remote.Server, key), qualifier),
+			id:      taskID,
+			project: qualifier,
+			opened:  true,
 		}, nil
 	}
 	targetDB, err := ttDB.OpenDBByName(qualifier)
 	if err != nil {
 		return nil, fmt.Errorf("open database %q: %w", qualifier, err)
 	}
-	return &qualifiedTask{store: task.NewSQLStore(targetDB), id: taskID, opened: true}, nil
+	return &qualifiedTask{store: task.NewSQLStore(targetDB), id: taskID, project: qualifier, opened: true}, nil
 }
 
 // Close releases the store if we opened it.

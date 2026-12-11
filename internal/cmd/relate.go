@@ -8,15 +8,15 @@ import (
 )
 
 func newRelateCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:     "relate <from-id> <type> <to-id>",
 		Aliases: []string{"r"},
 		Short:   "Add a relation between tasks (blocks, duplicates, related)",
 		Long: `Add a relation between tasks.
 
 Each ID can be a plain task ID or a qualified ID (<project>.<task_id> or <project>:<task_id>).
-Cross-database relations are not supported — both tasks must be in the same database.`,
-		Args:  cobra.ExactArgs(3),
+Cross-project relations are not supported on a server — both tasks must be in the same project.`,
+		Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			relType := args[1]
 			switch relType {
@@ -37,6 +37,11 @@ Cross-database relations are not supported — both tasks must be in the same da
 			}
 			defer toQt.Close()
 
+			// Cross-project relations are not supported on the server.
+			if fromQt.project != toQt.project {
+				return fmt.Errorf("cross-project relations are not supported: %s is in %s and %s is in %s; reference the other ticket in the body or a comment", args[0], fromQt.project, args[2], toQt.project)
+			}
+
 			from, err := fromQt.store.Get(cmd.Context(), fromQt.id)
 			if err != nil {
 				return fmt.Errorf("from: %w", err)
@@ -55,4 +60,6 @@ Cross-database relations are not supported — both tasks must be in the same da
 			return nil
 		},
 	}
+	cmd.SilenceUsage = true
+	return cmd
 }
