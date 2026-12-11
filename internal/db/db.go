@@ -112,7 +112,7 @@ func OpenPath(path string) (*sqlx.DB, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return nil, fmt.Errorf("create config dir: %w", err)
 	}
-	db, err := sqlx.Open("sqlite", path+"?_journal_mode=WAL&_foreign_keys=on")
+	db, err := sqlx.Open("sqlite", path+"?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)")
 	if err != nil {
 		return nil, fmt.Errorf("open db: %w", err)
 	}

@@ -190,3 +190,76 @@ func TestDBFilesForCopy(t *testing.T) {
 		t.Errorf("expected only main file, got %v", files)
 	}
 }
+
+func TestOpenPathSetsWALAndForeignKeys(t *testing.T) {
+	setIsolatedConfigHome(t)
+
+	db, err := OpenPath(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatalf("OpenPath: %v", err)
+	}
+	defer db.Close()
+
+	var journalMode string
+	if err := db.QueryRow(`PRAGMA journal_mode`).Scan(&journalMode); err != nil {
+		t.Fatalf("PRAGMA journal_mode: %v", err)
+	}
+	if journalMode != "wal" {
+		t.Errorf("journal_mode = %q, want %q", journalMode, "wal")
+	}
+
+	var foreignKeys int
+	if err := db.QueryRow(`PRAGMA foreign_keys`).Scan(&foreignKeys); err != nil {
+		t.Fatalf("PRAGMA foreign_keys: %v", err)
+	}
+	if foreignKeys != 1 {
+		t.Errorf("foreign_keys = %d, want 1", foreignKeys)
+	}
+}
+
+func TestForeignKeyCascadeOnTaskDelete(t *testing.T) {
+	setIsolatedConfigHome(t)
+
+	db, err := OpenPath(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatalf("OpenPath: %v", err)
+	}
+	defer db.Close()
+
+	// Insert a task
+	_, err = db.Exec(`INSERT INTO tasks (id, title, status, priority, created_at, updated_at)
+		VALUES ('task1', 'test task', 'open', 2, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`)
+	if err != nil {
+		t.Fatalf("insert task: %v", err)
+	}
+
+	// Insert an external_ref referencing the task
+	_, err = db.Exec(`INSERT INTO external_refs (task_id, source, external_id)
+		VALUES ('task1', 'github', '123')`)
+	if err != nil {
+		t.Fatalf("insert external_ref: %v", err)
+	}
+
+	// Verify the external_ref exists
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM external_refs WHERE task_id = 'task1'`).Scan(&count); err != nil {
+		t.Fatalf("count external_refs before: %v", err)
+	}
+	if count != 1 {
+		t.Errorf("expected 1 external_ref before delete, got %d", count)
+	}
+
+	// Delete the task - should cascade to external_refs
+	_, err = db.Exec(`DELETE FROM tasks WHERE id = 'task1'`)
+	if err != nil {
+		t.Fatalf("delete task: %v", err)
+	}
+
+	// Verify the external_ref was cascaded
+	if err := db.QueryRow(`SELECT COUNT(*) FROM external_refs WHERE task_id = 'task1'`).Scan(&count); err != nil {
+		t.Fatalf("count external_refs after: %v", err)
+	}
+	if count != 0 {
+		t.Errorf("expected 0 external_refs after cascade delete, got %d", count)
+	}
+}
