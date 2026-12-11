@@ -1,7 +1,9 @@
 package task
 
 import (
+	"database/sql"
 	"database/sql/driver"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -739,6 +741,9 @@ func FindByExternalRef(db *sqlx.DB, source, externalID string) (*Task, error) {
 		WHERE external_refs.source = ? AND external_refs.external_id = ?`),
 		source, externalID)
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("no external ref %s/%s", source, externalID)
+		}
 		return nil, err
 	}
 	return &t, nil
