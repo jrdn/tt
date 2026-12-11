@@ -54,7 +54,7 @@ jobs:
         run: go test -tags ui -count=1 ./internal/api/...
 
   # Postgres-backed suites need a real server: `mise run pg:up` locally, the
-  # service container here.
+  # service container here. Use dynamic host port to avoid conflicts on shared runners.
   integration:
     runs-on: ubuntu-latest
     services:
@@ -64,14 +64,14 @@ jobs:
           POSTGRES_PASSWORD: tt
           POSTGRES_DB: tt_test
         ports:
-          - 55432:5432
+          - 5432
         options: >-
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
     env:
-      TT_TEST_POSTGRES_URL: postgres://postgres:tt@localhost:55432/tt_test?sslmode=disable
+      TT_TEST_POSTGRES_URL: postgres://postgres:***@localhost:${{ job.services.postgres.ports[5432] }}/tt_test?sslmode=disable
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -82,7 +82,7 @@ jobs:
         run: go test -tags integration -count=1 ./internal/task/... ./internal/server/... ./internal/client/... ./internal/tui/...
 
   # End-to-end parity tests: build the real binary and drive it against both
-  # SQLite and a tt server, so this covers the whole CLI surface.
+  # SQLite and a tt server, so this covers the whole CLI surface. Dynamic port.
   e2e:
     runs-on: ubuntu-latest
     services:
@@ -92,14 +92,14 @@ jobs:
           POSTGRES_PASSWORD: tt
           POSTGRES_DB: tt_test
         ports:
-          - 55432:5432
+          - 5432
         options: >-
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
     env:
-      TT_TEST_POSTGRES_URL: postgres://postgres:tt@localhost:55432/tt_test?sslmode=disable
+      TT_TEST_POSTGRES_URL: postgres://postgres:***@localhost:${{ job.services.postgres.ports[5432] }}/tt_test?sslmode=disable
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
